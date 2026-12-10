@@ -2,9 +2,25 @@ cmake_minimum_required(VERSION 3.20)
 
 project(file_integrity_checker LANGUAGES CXX)
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
+
+add_library(file_hasher STATIC src/FileHasher.cpp)
+target_include_directories(file_hasher PUBLIC include)
+target_link_libraries(file_hasher PRIVATE OpenSSL::Crypto)
+
 add_executable(file_integrity_checker src/main.cpp)
-set_target_properties(file_integrity_checker PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED YES
-    CXX_EXTENSIONS NO
-)
+target_link_libraries(file_integrity_checker PRIVATE file_hasher)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(GTest CONFIG REQUIRED)
+    add_executable(file_hasher_tests tests/FileHasherTests.cpp)
+    target_link_libraries(file_hasher_tests PRIVATE file_hasher GTest::gtest_main)
+
+    include(GoogleTest)
+    gtest_discover_tests(file_hasher_tests DISCOVERY_MODE PRE_TEST)
+endif()

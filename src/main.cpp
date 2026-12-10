@@ -1,7 +1,7 @@
-#include <array>
-#include <cstdint>
-#include <fstream>
+#include "FileHasher.hpp"
+
 #include <iostream>
+#include <stdexcept>
 
 int main(int argc, char* argv[])
 {
@@ -16,25 +16,14 @@ int main(int argc, char* argv[])
     }
 
     const char* filePath = argv[1];
-    std::ifstream input(filePath, std::ios::binary);
-    if (!input) {
-        std::cerr << "Error: could not open file '" << filePath << "'.\n";
+    try {
+        const FileHash result = FileHasher{}.hashFile(filePath);
+        std::cout << "Bytes read: " << result.bytesRead << '\n';
+        std::cout << "SHA-256: " << result.sha256 << '\n';
+    } catch (const std::runtime_error& error) {
+        std::cerr << "Error hashing '" << filePath << "': " << error.what() << ".\n";
         return 1;
     }
 
-    std::array<char, 4096> buffer{};
-    std::uintmax_t bytesRead = 0;
-    while (input) {
-        input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-        // A final partial read reaches EOF and still supplies bytes in gcount().
-        bytesRead += static_cast<std::uintmax_t>(input.gcount());
-    }
-
-    if (input.bad() || !input.eof()) {
-        std::cerr << "Error: could not read file '" << filePath << "'.\n";
-        return 1;
-    }
-
-    std::cout << "Bytes read: " << bytesRead << '\n';
     return 0;
 }
