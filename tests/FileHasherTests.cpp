@@ -1,49 +1,14 @@
 #include "FileHasher.hpp"
+#include "TemporaryDirectoryTest.hpp"
 
 #include <gtest/gtest.h>
 
-#include <filesystem>
-#include <fstream>
-#include <random>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 
-namespace fs = std::filesystem;
-
-class FileHasherTest : public testing::Test {
+class FileHasherTest : public TemporaryDirectoryTest {
 protected:
-    void SetUp() override
-    {
-        const auto candidate = fs::temp_directory_path() /
-            ("file-integrity-test-" + std::to_string(std::random_device{}()));
-        ASSERT_TRUE(fs::create_directory(candidate));
-        directory = candidate;
-    }
-
-    void TearDown() override
-    {
-        if (!directory.empty()) {
-            std::error_code error;
-            fs::remove_all(directory, error);
-            EXPECT_FALSE(error) << error.message();
-        }
-    }
-
-    fs::path writeFile(const char* name, std::string_view contents) const
-    {
-        const fs::path path = directory / name;
-        std::ofstream output(path, std::ios::binary);
-        output.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-        output.close();
-        if (!output) {
-            throw std::runtime_error("could not write test file");
-        }
-        return path;
-    }
-
-    fs::path directory;
     FileHasher hasher;
 };
 

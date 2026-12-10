@@ -12,8 +12,11 @@ add_library(file_hasher STATIC src/FileHasher.cpp)
 target_include_directories(file_hasher PUBLIC include)
 target_link_libraries(file_hasher PRIVATE OpenSSL::Crypto)
 
+add_library(file_scanner STATIC src/FileScanner.cpp)
+target_include_directories(file_scanner PUBLIC include)
+
 add_executable(file_integrity_checker src/main.cpp)
-target_link_libraries(file_integrity_checker PRIVATE file_hasher)
+target_link_libraries(file_integrity_checker PRIVATE file_hasher file_scanner)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -21,6 +24,10 @@ if(BUILD_TESTING)
     add_executable(file_hasher_tests tests/FileHasherTests.cpp)
     target_link_libraries(file_hasher_tests PRIVATE file_hasher GTest::gtest_main)
 
+    add_executable(file_scanner_tests tests/FileScannerTests.cpp)
+    target_link_libraries(file_scanner_tests PRIVATE file_scanner GTest::gtest_main)
+
     include(GoogleTest)
     gtest_discover_tests(file_hasher_tests DISCOVERY_MODE PRE_TEST)
+    gtest_discover_tests(file_scanner_tests DISCOVERY_MODE PRE_TEST)
 endif()
