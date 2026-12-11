@@ -21,6 +21,9 @@ target_link_libraries(snapshot_manager PRIVATE file_hasher file_scanner)
 
 add_executable(file_integrity_checker src/main.cpp)
 target_link_libraries(file_integrity_checker PRIVATE file_hasher file_scanner snapshot_manager)
+if(MINGW)
+    target_link_options(file_integrity_checker PRIVATE -municode)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -38,4 +41,11 @@ if(BUILD_TESTING)
     gtest_discover_tests(file_hasher_tests DISCOVERY_MODE PRE_TEST)
     gtest_discover_tests(file_scanner_tests DISCOVERY_MODE PRE_TEST)
     gtest_discover_tests(snapshot_manager_tests DISCOVERY_MODE PRE_TEST)
+
+    if(WIN32)
+        add_test(NAME CliUnicodePaths
+            COMMAND ${CMAKE_COMMAND}
+                "-DCHECKER=$<TARGET_FILE:file_integrity_checker>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/CliUnicodePaths.cmake")
+    endif()
 endif()

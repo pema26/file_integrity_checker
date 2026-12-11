@@ -41,7 +41,7 @@ The command scans and hashes the files before creating the manifest. It requires
 
 The manifest starts with `file-integrity-checker-manifest-v1`. Each following line contains a lowercase SHA-256 digest, one tab, and the path relative to the scanned directory. Paths use `/` as the directory separator. Printable ASCII, including spaces, stays as written except for percent signs and literal backslashes. Those characters and all other path bytes, including the UTF-8 bytes of Unicode names, are escaped as `%HH` with uppercase hexadecimal digits. The file uses LF line endings and no byte-order mark. An empty directory produces just the header line.
 
-Quote paths that contain spaces. Exit code `0` indicates success, `1` indicates a file, hashing, scan or snapshot error, and `2` indicates invalid command arguments.
+You can pass Unicode file, directory and manifest paths on Windows. Quote paths that contain spaces. Exit code `0` indicates success, `1` indicates a file, hashing, scan or snapshot error, and `2` indicates invalid command arguments.
 
 ## Run the tests
 

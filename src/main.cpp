@@ -5,7 +5,6 @@
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
-#include <string_view>
 
 namespace {
 
@@ -38,35 +37,40 @@ int saveSnapshot(const std::filesystem::path& root, const std::filesystem::path&
 
 } // namespace
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t* argv[])
+#else
 int main(int argc, char* argv[])
+#endif
 {
     if (argc == 1) {
         std::cout << "File Integrity Checker\n";
         return 0;
     }
 
-    const std::string_view command{argv[1]};
-    if (command == "--list" && argc == 3) {
+    const std::filesystem::path argument{argv[1]};
+    const bool listRequested = argument == "--list";
+    const bool snapshotRequested = argument == "--snapshot";
+    if (listRequested && argc == 3) {
         return listFiles(argv[2]);
     }
-    if (command == "--snapshot" && argc == 4) {
+    if (snapshotRequested && argc == 4) {
         return saveSnapshot(argv[2], argv[3]);
     }
 
-    if (argc != 2 || command == "--list" || command == "--snapshot") {
+    if (argc != 2 || listRequested || snapshotRequested) {
         std::cerr << "Usage: file_integrity_checker <file>\n"
                   << "       file_integrity_checker --list <directory>\n"
                   << "       file_integrity_checker --snapshot <directory> <manifest>\n";
         return 2;
     }
 
-    const char* filePath = argv[1];
     try {
-        const FileHash result = FileHasher{}.hashFile(filePath);
+        const FileHash result = FileHasher{}.hashFile(argument);
         std::cout << "Bytes read: " << result.bytesRead << '\n';
         std::cout << "SHA-256: " << result.sha256 << '\n';
     } catch (const std::runtime_error& error) {
-        std::cerr << "Error hashing '" << filePath << "': " << error.what() << ".\n";
+        std::cerr << "Error hashing '" << argument.u8string() << "': " << error.what() << ".\n";
         return 1;
     }
 
