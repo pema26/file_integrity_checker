@@ -40,6 +40,7 @@ set(digest "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
 check_command("SHA-256: ${digest}" "${input}")
 check_command("資料[.]txt" --list "${source}")
 check_command("Files recorded: 1" --snapshot "${source}" "${manifest}")
+check_command("Files recorded: 1" --load-snapshot "${manifest}")
 
 if(NOT EXISTS "${manifest}")
     fail("Manifest was not created at ${manifest}")

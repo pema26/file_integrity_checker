@@ -35,6 +35,19 @@ int saveSnapshot(const std::filesystem::path& root, const std::filesystem::path&
     return 0;
 }
 
+int loadSnapshot(const std::filesystem::path& manifest)
+{
+    try {
+        const auto snapshot = SnapshotManager{}.loadSnapshot(manifest);
+        std::cout << "Snapshot loaded: " << manifest.generic_u8string() << '\n'
+                  << "Files recorded: " << snapshot.size() << '\n';
+    } catch (const std::runtime_error& error) {
+        std::cerr << "Error loading snapshot: " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
 } // namespace
 
 #ifdef _WIN32
@@ -51,17 +64,22 @@ int main(int argc, char* argv[])
     const std::filesystem::path argument{argv[1]};
     const bool listRequested = argument == "--list";
     const bool snapshotRequested = argument == "--snapshot";
+    const bool loadRequested = argument == "--load-snapshot";
     if (listRequested && argc == 3) {
         return listFiles(argv[2]);
     }
     if (snapshotRequested && argc == 4) {
         return saveSnapshot(argv[2], argv[3]);
     }
+    if (loadRequested && argc == 3) {
+        return loadSnapshot(argv[2]);
+    }
 
-    if (argc != 2 || listRequested || snapshotRequested) {
+    if (argc != 2 || listRequested || snapshotRequested || loadRequested) {
         std::cerr << "Usage: file_integrity_checker <file>\n"
                   << "       file_integrity_checker --list <directory>\n"
-                  << "       file_integrity_checker --snapshot <directory> <manifest>\n";
+                  << "       file_integrity_checker --snapshot <directory> <manifest>\n"
+                  << "       file_integrity_checker --load-snapshot <manifest>\n";
         return 2;
     }
 
