@@ -48,6 +48,13 @@ TEST_F(SnapshotManagerTest, SavesSortedRelativePathsAndKnownHashes)
     const auto expected = std::string(header) + abcHash + "\tnested/a space.txt\n" + emptyHash + "\tz.txt\n";
     EXPECT_EQ(readManifest(manifest), expected);
     EXPECT_EQ(readManifest(secondManifest), expected);
+
+    const auto loaded = manager.loadSnapshot(manifest);
+    ASSERT_EQ(loaded.size(), 2u);
+    EXPECT_EQ(loaded[0].relativePath, fs::path("nested/a space.txt"));
+    EXPECT_EQ(loaded[0].sha256, abcHash);
+    EXPECT_EQ(loaded[1].relativePath, fs::path("z.txt"));
+    EXPECT_EQ(loaded[1].sha256, emptyHash);
 }
 
 TEST_F(SnapshotManagerTest, SavesHeaderForAnEmptyDirectory)
@@ -58,6 +65,7 @@ TEST_F(SnapshotManagerTest, SavesHeaderForAnEmptyDirectory)
 
     EXPECT_EQ(manager.createSnapshot(root, manifest), 0u);
     EXPECT_EQ(readManifest(manifest), header);
+    EXPECT_TRUE(manager.loadSnapshot(manifest).empty());
 }
 
 TEST_F(SnapshotManagerTest, ExcludesTheNewManifestInsideTheRoot)
@@ -77,6 +85,11 @@ TEST_F(SnapshotManagerTest, PreservesUnicodeAndEscapesPercent)
 
     EXPECT_EQ(manager.createSnapshot(directory, manifest), 1u);
     EXPECT_EQ(readManifest(manifest), std::string(header) + abcHash + "\tdata %CE%B1 %25.txt\n");
+
+    const auto loaded = manager.loadSnapshot(manifest);
+    ASSERT_EQ(loaded.size(), 1u);
+    EXPECT_EQ(loaded.front().relativePath, file);
+    EXPECT_EQ(loaded.front().sha256, abcHash);
 }
 
 #ifndef _WIN32
@@ -87,6 +100,10 @@ TEST_F(SnapshotManagerTest, EscapesTabsNewlinesAndBackslashesInFileNames)
 
     EXPECT_EQ(manager.createSnapshot(directory, manifest), 1u);
     EXPECT_EQ(readManifest(manifest), std::string(header) + abcHash + "\tline%09break%0Aback%5Cslash.txt\n");
+
+    const auto loaded = manager.loadSnapshot(manifest);
+    ASSERT_EQ(loaded.size(), 1u);
+    EXPECT_EQ(loaded.front().relativePath, fs::path("line\tbreak\nback\\slash.txt"));
 }
 #endif
 
@@ -114,4 +131,67 @@ TEST_F(SnapshotManagerTest, ReportsAnUnavailableOutputDirectory)
 
     EXPECT_THROW(manager.createSnapshot(directory, manifest), std::runtime_error);
     EXPECT_FALSE(fs::exists(manifest));
+}
+
+TEST_F(SnapshotManagerTest, RejectsMissingOrNonRegularManifest)
+{
+    EXPECT_THROW(manager.loadSnapshot(directory / "missing.manifest"), std::runtime_error);
+    EXPECT_THROW(manager.loadSnapshot(directory), std::runtime_error);
+}
+
+TEST_F(SnapshotManagerTest, RejectsMissingUnsupportedOrUnterminatedHeader)
+{
+    for (const auto* contents : {"", "file-integrity-checker-manifest-v2\n",
+                                 "file-integrity-checker-manifest-v1"}) {
+        SCOPED_TRACE(contents);
+        const auto manifest = writeFile("bad.manifest", contents);
+        EXPECT_THROW(manager.loadSnapshot(manifest), std::runtime_error);
+    }
+}
+
+TEST_F(SnapshotManagerTest, RejectsMalformedRecords)
+{
+    for (const auto& row : {std::string("abc\tfile.txt\n"), std::string(64, 'g') + "\tfile.txt\n",
+                           std::string(64, 'A') + "\tfile.txt\n", std::string(abcHash) + " file.txt\n",
+                           std::string(abcHash) + "\tfile.txt", std::string(abcHash) + "\tfile\tname\n",
+                           std::string(abcHash) + "\tfile.txt\r\n", std::string("\n")}) {
+        SCOPED_TRACE(row);
+        const auto manifest = writeFile("bad.manifest", std::string(header) + row);
+        EXPECT_THROW(manager.loadSnapshot(manifest), std::runtime_error);
+    }
+}
+
+TEST_F(SnapshotManagerTest, RejectsInvalidPathsAndEscapes)
+{
+    for (const auto* path : {"", "/absolute.txt", "../outside.txt", "nested/../file.txt", "./file.txt",
+                             "nested/", "nested//file.txt", "file%", "file%GG", "file%aF", "file%00",
+                             "nested%2Ffile.txt", "file\\name"}) {
+        SCOPED_TRACE(path);
+        const auto manifest = writeFile("bad.manifest", std::string(header) + abcHash + '\t' + path + '\n');
+        EXPECT_THROW(manager.loadSnapshot(manifest), std::runtime_error);
+    }
+}
+
+#ifdef _WIN32
+TEST_F(SnapshotManagerTest, RejectsAmbiguousWindowsPaths)
+{
+    for (const auto* path : {"C:relative.txt", "nested/file.txt:stream", "nested/.. /file.txt",
+                             "nested/file%5Cname", "file%09name.txt"}) {
+        SCOPED_TRACE(path);
+        const auto manifest = writeFile("bad.manifest", std::string(header) + abcHash + '\t' + path + '\n');
+        EXPECT_THROW(manager.loadSnapshot(manifest), std::runtime_error);
+    }
+}
+#endif
+
+TEST_F(SnapshotManagerTest, ReportsLineNumberForDuplicateRelativePath)
+{
+    const auto manifest = writeFile("duplicate.manifest", std::string(header) + abcHash +
+                                    "\tfile.txt\n" + emptyHash + "\tfile.txt\n");
+    try {
+        manager.loadSnapshot(manifest);
+        FAIL() << "Expected duplicate path to be rejected";
+    } catch (const std::runtime_error& error) {
+        EXPECT_NE(std::string(error.what()).find("line 3: duplicate relative path"), std::string::npos);
+    }
 }

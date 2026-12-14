@@ -43,6 +43,14 @@ The manifest starts with `file-integrity-checker-manifest-v1`. Each following li
 
 You can pass Unicode file, directory and manifest paths on Windows. Quote paths that contain spaces. Exit code `0` indicates success, `1` indicates a file, hashing, scan or snapshot error, and `2` indicates invalid command arguments.
 
+## Load a snapshot
+
+```powershell
+.\build\sha256\Debug\file_integrity_checker.exe --load-snapshot .\build\example.manifest
+```
+
+The command reads an existing v1 manifest and prints the number of records. It decodes paths and checks the version, digests, line endings and relative paths. A malformed record or duplicate path reports the line number and exits with code `1`. Loading opens only the manifest.
+
 ## Run the tests
 
 ```powershell
