@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -261,4 +262,38 @@ Snapshot SnapshotManager::loadSnapshot(const fs::path& manifest) const
         throw invalid("missing version header");
     }
     return snapshot;
+}
+
+std::vector<SnapshotChange> SnapshotManager::compareSnapshot(const fs::path& root,
+                                                              const fs::path& manifest) const
+{
+    auto previous = loadSnapshot(manifest);
+    const auto current = scanAndHash(root, manifest);
+
+    std::map<fs::path, std::string> remaining;
+    for (auto& entry : previous) {
+        remaining.emplace(std::move(entry.relativePath), std::move(entry.sha256));
+    }
+
+    std::vector<SnapshotChange> changes;
+    changes.reserve(current.size());
+    for (const auto& entry : current) {
+        const auto match = remaining.find(entry.relativePath);
+        if (match == remaining.end()) {
+            changes.push_back({entry.relativePath, SnapshotStatus::Added});
+        } else {
+            const auto status = entry.sha256 == match->second ?
+                SnapshotStatus::Unchanged : SnapshotStatus::Modified;
+            changes.push_back({entry.relativePath, status});
+            remaining.erase(match);
+        }
+    }
+    for (const auto& entry : remaining) {
+        changes.push_back({entry.first, SnapshotStatus::Deleted});
+    }
+
+    std::sort(changes.begin(), changes.end(), [](const SnapshotChange& left, const SnapshotChange& right) {
+        return left.relativePath < right.relativePath;
+    });
+    return changes;
 }
