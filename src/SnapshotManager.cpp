@@ -151,6 +151,36 @@ void writeManifest(const fs::path& path, const Snapshot& snapshot)
     }
 }
 
+Snapshot scanAndHash(const fs::path& root, const fs::path& excludedManifest = {})
+{
+    const auto scan = FileScanner{}.scan(root);
+    if (!scan.errors.empty()) {
+        const auto& failure = scan.errors.front();
+        const auto path = failure.relativePath.empty() ? root : root / failure.relativePath;
+        throw std::system_error(failure.code, "could not scan '" + path.generic_u8string() + "'");
+    }
+
+    // Resolve the root and manifest before comparing the manifest with scanned paths.
+    const auto excludedPath = excludedManifest.empty() ? fs::path{} :
+        fs::canonical(excludedManifest).lexically_relative(fs::canonical(root));
+    const FileHasher hasher;
+    Snapshot snapshot;
+    snapshot.reserve(scan.files.size());
+    for (const auto& relativePath : scan.files) {
+        if (relativePath == excludedPath) {
+            continue;
+        }
+        const auto path = root / relativePath;
+        try {
+            auto hash = hasher.hashFile(path);
+            snapshot.push_back({relativePath, std::move(hash.sha256)});
+        } catch (const std::runtime_error& failure) {
+            throw std::runtime_error("could not hash '" + path.generic_u8string() + "': " + failure.what());
+        }
+    }
+    return snapshot;
+}
+
 } // namespace
 
 std::size_t SnapshotManager::createSnapshot(const fs::path& root, const fs::path& manifest) const
@@ -168,26 +198,7 @@ std::size_t SnapshotManager::createSnapshot(const fs::path& root, const fs::path
         throw std::system_error(error, "could not inspect manifest '" + manifest.generic_u8string() + "'");
     }
 
-    const auto scan = FileScanner{}.scan(root);
-    if (!scan.errors.empty()) {
-        const auto& failure = scan.errors.front();
-        const auto path = failure.relativePath.empty() ? root : root / failure.relativePath;
-        throw std::system_error(failure.code, "could not scan '" + path.generic_u8string() + "'");
-    }
-
-    const FileHasher hasher;
-    Snapshot snapshot;
-    snapshot.reserve(scan.files.size());
-    for (const auto& relativePath : scan.files) {
-        const auto path = root / relativePath;
-        try {
-            auto hash = hasher.hashFile(path);
-            snapshot.push_back({relativePath, std::move(hash.sha256)});
-        } catch (const std::runtime_error& failure) {
-            throw std::runtime_error("could not hash '" + path.generic_u8string() + "': " + failure.what());
-        }
-    }
-
+    const auto snapshot = scanAndHash(root);
     writeManifest(manifest, snapshot);
     return snapshot.size();
 }
