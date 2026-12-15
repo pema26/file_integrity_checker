@@ -3,11 +3,13 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -194,4 +196,48 @@ TEST_F(SnapshotManagerTest, ReportsLineNumberForDuplicateRelativePath)
     } catch (const std::runtime_error& error) {
         EXPECT_NE(std::string(error.what()).find("line 3: duplicate relative path"), std::string::npos);
     }
+}
+
+TEST_F(SnapshotManagerTest, ClassifiesAllFourChangesInPathOrder)
+{
+    const auto root = directory / "source";
+    fs::create_directories(root / "nested");
+    const auto removed = writeFile("source/a-deleted.txt", "gone");
+    writeFile("source/nested/c-modified.txt", "old");
+    writeFile("source/z-unchanged.txt", "same");
+    const auto manifest = directory / "baseline.manifest";
+    ASSERT_EQ(manager.createSnapshot(root, manifest), 3u);
+    const auto originalManifest = readManifest(manifest);
+
+    ASSERT_TRUE(fs::remove(removed));
+    writeFile("source/b-added.txt", "new");
+    writeFile("source/nested/c-modified.txt", "new");
+
+    const auto changes = manager.compareSnapshot(root, manifest);
+    const std::vector<SnapshotChange> expected{
+        {"a-deleted.txt", SnapshotStatus::Deleted},
+        {"b-added.txt", SnapshotStatus::Added},
+        {"nested/c-modified.txt", SnapshotStatus::Modified},
+        {"z-unchanged.txt", SnapshotStatus::Unchanged}
+    };
+    ASSERT_EQ(changes.size(), expected.size());
+    for (std::size_t index = 0; index < changes.size(); ++index) {
+        EXPECT_EQ(changes[index].relativePath, expected[index].relativePath);
+        EXPECT_EQ(changes[index].status, expected[index].status);
+    }
+    EXPECT_EQ(readManifest(manifest), originalManifest);
+}
+
+TEST_F(SnapshotManagerTest, IgnoresTheManifestInsideTheComparedDirectory)
+{
+    fs::create_directory(directory / "nested");
+    writeFile("nested/data.txt", "abc");
+    const auto manifest = directory / "baseline.manifest";
+    ASSERT_EQ(manager.createSnapshot(directory, manifest), 1u);
+
+    const auto changes = manager.compareSnapshot(directory / ".", directory / "nested" / ".." / "baseline.manifest");
+
+    ASSERT_EQ(changes.size(), 1u);
+    EXPECT_EQ(changes.front().relativePath, fs::path("nested/data.txt"));
+    EXPECT_EQ(changes.front().status, SnapshotStatus::Unchanged);
 }
