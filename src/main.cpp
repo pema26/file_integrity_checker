@@ -48,6 +48,31 @@ int loadSnapshot(const std::filesystem::path& manifest)
     return 0;
 }
 
+const char* statusLabel(SnapshotStatus status)
+{
+    switch (status) {
+    case SnapshotStatus::Unchanged: return "UNCHANGED";
+    case SnapshotStatus::Modified: return "MODIFIED";
+    case SnapshotStatus::Deleted: return "DELETED";
+    case SnapshotStatus::Added: return "NEW";
+    }
+    return "UNKNOWN";
+}
+
+int compareSnapshot(const std::filesystem::path& root, const std::filesystem::path& manifest)
+{
+    try {
+        const auto changes = SnapshotManager{}.compareSnapshot(root, manifest);
+        for (const auto& change : changes) {
+            std::cout << '[' << statusLabel(change.status) << "] " << change.relativePath.generic_u8string() << '\n';
+        }
+    } catch (const std::runtime_error& error) {
+        std::cerr << "Error comparing snapshot: " << error.what() << '\n';
+        return 1;
+    }
+    return 0;
+}
+
 } // namespace
 
 #ifdef _WIN32
@@ -65,6 +90,7 @@ int main(int argc, char* argv[])
     const bool listRequested = argument == "--list";
     const bool snapshotRequested = argument == "--snapshot";
     const bool loadRequested = argument == "--load-snapshot";
+    const bool compareRequested = argument == "--compare";
     if (listRequested && argc == 3) {
         return listFiles(argv[2]);
     }
@@ -74,12 +100,16 @@ int main(int argc, char* argv[])
     if (loadRequested && argc == 3) {
         return loadSnapshot(argv[2]);
     }
+    if (compareRequested && argc == 4) {
+        return compareSnapshot(argv[2], argv[3]);
+    }
 
-    if (argc != 2 || listRequested || snapshotRequested || loadRequested) {
+    if (argc != 2 || listRequested || snapshotRequested || loadRequested || compareRequested) {
         std::cerr << "Usage: file_integrity_checker <file>\n"
                   << "       file_integrity_checker --list <directory>\n"
                   << "       file_integrity_checker --snapshot <directory> <manifest>\n"
-                  << "       file_integrity_checker --load-snapshot <manifest>\n";
+                  << "       file_integrity_checker --load-snapshot <manifest>\n"
+                  << "       file_integrity_checker --compare <directory> <manifest>\n";
         return 2;
     }
 
