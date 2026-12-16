@@ -41,6 +41,7 @@ check_command("SHA-256: ${digest}" "${input}")
 check_command("資料[.]txt" --list "${source}")
 check_command("Files recorded: 1" --snapshot "${source}" "${manifest}")
 check_command("Files recorded: 1" --load-snapshot "${manifest}")
+check_command("UNCHANGED.*資料[.]txt" --compare "${source}" "${manifest}")
 
 if(NOT EXISTS "${manifest}")
     fail("Manifest was not created at ${manifest}")
