@@ -241,3 +241,38 @@ TEST_F(SnapshotManagerTest, IgnoresTheManifestInsideTheComparedDirectory)
     EXPECT_EQ(changes.front().relativePath, fs::path("nested/data.txt"));
     EXPECT_EQ(changes.front().status, SnapshotStatus::Unchanged);
 }
+
+TEST_F(SnapshotManagerTest, AcceptsAnEmptyBaselineAndDirectory)
+{
+    const auto root = directory / "empty";
+    fs::create_directory(root);
+    const auto manifest = directory / "baseline.manifest";
+    ASSERT_EQ(manager.createSnapshot(root, manifest), 0u);
+
+    EXPECT_TRUE(manager.compareSnapshot(root, manifest).empty());
+}
+
+TEST_F(SnapshotManagerTest, ReportsDeletedFilesFromAnUnsortedManifest)
+{
+    const auto root = directory / "empty";
+    fs::create_directory(root);
+    const auto manifest = writeFile("baseline.manifest", std::string(header) + abcHash +
+                                    "\tz.txt\n" + emptyHash + "\ta.txt\n");
+
+    const auto changes = manager.compareSnapshot(root, manifest);
+
+    ASSERT_EQ(changes.size(), 2u);
+    EXPECT_EQ(changes[0].relativePath, fs::path("a.txt"));
+    EXPECT_EQ(changes[0].status, SnapshotStatus::Deleted);
+    EXPECT_EQ(changes[1].relativePath, fs::path("z.txt"));
+    EXPECT_EQ(changes[1].status, SnapshotStatus::Deleted);
+}
+
+TEST_F(SnapshotManagerTest, RejectsAnInvalidRootOrManifestInsteadOfReportingChanges)
+{
+    const auto valid = writeFile("baseline.manifest", std::string(header) + abcHash + "\tfile.txt\n");
+    const auto invalid = writeFile("bad.manifest", "invalid header\n");
+
+    EXPECT_THROW(manager.compareSnapshot(directory / "missing", valid), std::runtime_error);
+    EXPECT_THROW(manager.compareSnapshot(directory, invalid), std::runtime_error);
+}
