@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(file_integrity_checker LANGUAGES CXX)
+project(file_integrity_checker VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,7 @@ target_link_libraries(snapshot_manager PRIVATE file_hasher file_scanner)
 
 add_executable(file_integrity_checker src/main.cpp)
 target_link_libraries(file_integrity_checker PRIVATE file_hasher file_scanner snapshot_manager)
+target_compile_definitions(file_integrity_checker PRIVATE "FILE_INTEGRITY_CHECKER_VERSION=\"${PROJECT_VERSION}\"")
 if(MINGW)
     target_link_options(file_integrity_checker PRIVATE -municode)
 endif()
@@ -41,6 +42,12 @@ if(BUILD_TESTING)
     gtest_discover_tests(file_hasher_tests DISCOVERY_MODE PRE_TEST)
     gtest_discover_tests(file_scanner_tests DISCOVERY_MODE PRE_TEST)
     gtest_discover_tests(snapshot_manager_tests DISCOVERY_MODE PRE_TEST)
+
+    add_test(NAME CliSnapshotAndVerify
+        COMMAND ${CMAKE_COMMAND}
+            "-DCHECKER=$<TARGET_FILE:file_integrity_checker>"
+            "-DVERSION=${PROJECT_VERSION}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/CliSnapshotAndVerify.cmake")
 
     if(WIN32)
         add_test(NAME CliUnicodePaths
